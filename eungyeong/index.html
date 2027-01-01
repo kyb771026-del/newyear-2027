@@ -834,6 +834,159 @@ const GLOW = {
 };
 const PARTICLE_COLORS = ['gold','pink','cyan','violet','green','orange','warmWhite'];
 
+/* ================= v7 tower tree show: laser outline · diamond lattice · apex neon · fountain fireworks ================= */
+const TFPAL = [
+  { c:'255,110,200', g:'pink' },
+  { c:'198,120,255', g:'violet' },
+  { c:'255,170,235', g:'pink' },
+  { c:'255,246,255', g:'white' },
+  { c:'255,196,104', g:'gold' },
+  { c:'255,150,70',  g:'orange' },
+  { c:'232,224,255', g:'warmWhite' }
+];
+const tfFx = [], tfSmoke = [];
+let tfEmitAcc = 0, tfSmokeAcc = 0, tfBurstAt = 0;
+function tfPick(){
+  const r = Math.random();
+  if(r < 0.30) return TFPAL[0];
+  if(r < 0.46) return TFPAL[1];
+  if(r < 0.64) return TFPAL[2];
+  if(r < 0.82) return TFPAL[3];
+  if(r < 0.91) return TFPAL[4];
+  if(r < 0.95) return TFPAL[5];
+  return TFPAL[6];
+}
+
+function makeSmokePuff(rgb){
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const rnd = mulberry32(70217);
+  g.globalCompositeOperation = 'lighter';
+  for(let i=0;i<30;i++){
+    const a = rnd() * TAU, d = Math.pow(rnd(), 0.72) * 36;
+    const x = 64 + Math.cos(a) * d, y = 64 + Math.sin(a) * d * 0.92;
+    const r = 12 + rnd() * 28;
+    const gr = g.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, 'rgba(' + rgb + ',' + (0.12 + 0.09*rnd()).toFixed(3) + ')');
+    gr.addColorStop(0.55, 'rgba(' + rgb + ',' + (0.045 + 0.035*rnd()).toFixed(3) + ')');
+    gr.addColorStop(1, 'rgba(' + rgb + ',0)');
+    g.fillStyle = gr;
+    g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+  }
+  g.globalCompositeOperation = 'destination-in';
+  const fg = g.createRadialGradient(64, 64, 26, 64, 64, 63);
+  fg.addColorStop(0, 'rgba(0,0,0,1)');
+  fg.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = fg;
+  g.fillRect(0, 0, 128, 128);
+  return c;
+}
+const SMOKE = {
+  pink: makeSmokePuff('255,128,206'),
+  violet: makeSmokePuff('178,136,255'),
+  white: makeSmokePuff('238,232,255')
+};
+
+function tfSpawn(o){
+  const cap = REDUCED ? 190 : 560;
+  if(tfFx.length >= cap) return;
+  o.max = o.life; o.px = o.x; o.py = o.y;
+  tfFx.push(o);
+}
+
+function updateTreeShow(now, dt){
+  if(!S || !S.tower) return;
+  const tr = S.tree, cx = S.cx, topY = tr.topY, Ht = tr.Ht, R = tr.R;
+  const L = clamp(light, 0, 1), st = state.stage;
+  const frontT = clamp(1 - 1.14 * L, 0, 1);
+  const live = (st === 'count' || st === 'year' || st === 'balloon');
+  if(live){
+    /* fountain comets spraying off the lit silhouette edges */
+    let rate = 0;
+    if(st === 'count') rate = 68 + 200 * L;
+    else rate = 96;
+    if(REDUCED) rate *= 0.45;
+    tfEmitAcc += rate * dt;
+    let guard = 0;
+    while(tfEmitAcc >= 1 && guard < 26){
+      tfEmitAcc -= 1; guard++;
+      const t = frontT + (1 - frontT) * (0.02 + 0.98 * Math.pow(Math.random(), 0.78));
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const x = cx + side * R * t * (0.95 + 0.08 * Math.random());
+      const y = topY + t * Ht;
+      const pow = 0.55 + 0.45 * t;
+      const jet = Math.random() < 0.38;
+      const pal = jet ? TFPAL[Math.random() < 0.5 ? 3 : 2] : tfPick();
+      tfSpawn({
+        x: x, y: y,
+        vx: side * (58 + (jet ? 248 : 170) * Math.random()) * pow + (Math.random() - 0.5) * 22,
+        vy: -(32 + (jet ? 236 : 176) * Math.random()) * pow,
+        life: 0.78 + Math.random() * 1.0, size: (jet ? 8 : 6) + Math.random() * 7,
+        col: pal.c, glow: pal.g, grav: 124, drag: 0.972, strk: 0.066
+      });
+    }
+    /* warm golden bursts from the mid / upper tower */
+    const burstOn = st === 'count' ? L > 0.42 : true;
+    if(burstOn && now >= tfBurstAt){
+      tfBurstAt = now + (REDUCED ? 1500 : (st === 'count' ? 600 + Math.random() * 240 : 900 + Math.random() * 480));
+      const tt = st === 'count' ? lerp(frontT + 0.04, 1, 0.13 + Math.random() * 0.36) : (0.30 + Math.random() * 0.38);
+      const tc = clamp(tt, 0.12, 0.92);
+      const bx = cx + (Math.random() - 0.5) * R * tc * 0.72;
+      const by = topY + tc * Ht;
+      const n = REDUCED ? 10 : 26;
+      for(let i = 0; i < n; i++){
+        const a = Math.random() * TAU, v = 38 + Math.pow(Math.random(), 0.6) * 124;
+        const rr = Math.random();
+        const pal = rr < 0.46 ? TFPAL[4] : rr < 0.62 ? TFPAL[5] : tfPick();
+        tfSpawn({
+          x: bx, y: by, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 24,
+          life: 0.85 + Math.random() * 0.8, size: 5 + Math.random() * 7,
+          col: pal.c, glow: pal.g, grav: 50, drag: 0.984, strk: 0.05
+        });
+      }
+    }
+    /* illuminated smoke puffs */
+    tfSmokeAcc += dt;
+    const every = REDUCED ? 0.32 : (st === 'count' ? 0.085 : 0.20);
+    let g2 = 0;
+    while(tfSmokeAcc >= every && g2 < 3){
+      tfSmokeAcc -= every; g2++;
+      if(tfSmoke.length < (REDUCED ? 6 : 12)){
+        const t = frontT + (1 - frontT) * (0.03 + 0.97 * Math.random());
+        const side = Math.random() < 0.5 ? -1 : 1;
+        const x = cx + side * R * t * (0.40 + 0.85 * Math.random()) + (Math.random() - 0.5) * 18;
+        const y = topY + t * Ht + (Math.random() - 0.5) * 34;
+        const r = 40 + Math.random() * 46;
+        const ps = Math.random();
+        const key = ps < 0.40 ? 'pink' : ps < 0.72 ? 'violet' : 'white';
+        tfSmoke.push({
+          x: x, y: y, vx: side * (6 + 17 * Math.random()), vy: -(7 + 19 * Math.random()),
+          r: r, grow: 14 + Math.random() * 20, life: 1.35 + Math.random() * 1.05, max: 2.4,
+          a: ((st === 'count' ? 0.28 : 0.21) + Math.random() * 0.14) * (0.32 + 0.68 * L), key: key
+        });
+      }
+    }
+  }
+  for(let i = tfFx.length - 1; i >= 0; i--){
+    const p = tfFx[i];
+    p.life -= dt;
+    if(p.life <= 0){ tfFx[i] = tfFx[tfFx.length - 1]; tfFx.pop(); continue; }
+    p.vy += p.grav * dt;
+    const dr = Math.pow(p.drag, dt * 60);
+    p.vx *= dr; p.vy *= dr;
+    p.x += p.vx * dt; p.y += p.vy * dt;
+  }
+  for(let i = tfSmoke.length - 1; i >= 0; i--){
+    const s = tfSmoke[i];
+    s.life -= dt;
+    if(s.life <= 0){ tfSmoke[i] = tfSmoke[tfSmoke.length - 1]; tfSmoke.pop(); continue; }
+    s.x += s.vx * dt; s.y += s.vy * dt;
+    s.r = Math.min(122, s.r + s.grow * dt);
+    s.vy *= Math.pow(0.985, dt * 60);
+  }
+}
+
 /* ================= canvas / scene ================= */
 let W = 0, H = 0, DPR = 1;
 let S = null;
@@ -969,10 +1122,38 @@ function buildScene(){
     });
   }
 
+  /* --- v7 tower tree geometry: laser edges, diamond lattice, apex neon rings, window lights --- */
+  const trnd = mulberry32(20270102);
+  const tower = { apexY: tree.topY, baseY: tree.baseY, R: R, Ht: Ht, lat: [], dots: [], bands: [] };
+  (function buildTower(){
+    const span = 0.125, step = 0.0625;
+    for(let u = 0; u <= 1 - span + 1e-6; u += step){
+      tower.lat.push({ a: u, b: Math.min(1, u + span), dir: 1 });
+      tower.lat.push({ a: u, b: Math.min(1, u + span), dir: -1 });
+    }
+    for(let i = 0; i < 150; i++){
+      const t = Math.pow(trnd(), 0.86);
+      const rad = R * t * (0.08 + 0.86 * Math.pow(trnd(), 0.5));
+      const ang = trnd() * TAU;
+      tower.dots.push({
+        x: cx + Math.cos(ang) * rad,
+        y: tree.topY + t * Ht + Math.sin(ang) * rad * 0.045,
+        t: t, w: (0.55 + 1.15 * trnd()) * (0.60 + 0.50 * t),
+        ph: trnd() * TAU, k: trnd()
+      });
+    }
+    const bc = ['255,248,255', '255,160,245', '236,120,255', '196,126,255', '150,136,255'];
+    for(let i = 0; i < 5; i++){
+      const u = 0.108 + i * 0.03;
+      tower.bands.push({ u: u, c: bc[i], rx: R * u * 1.52, ph: i * 1.7 });
+    }
+  })();
+
   S = {
     W: W, H: H, cx: cx, cy: cy, vy: vy, tree: tree,
     spiral: spiral, bulbs: bulbs, micros: micros, bSize: bSize,
     towers: towers, windows: windows, signs: signs, skystars: skystars,
+    tower: tower,
     star: null
   };
 
@@ -1232,115 +1413,225 @@ function drawSigns(g, now, t){
 function drawTree(g, t, now){
   const tr = S.tree, cx = S.cx;
   const L = light, bz = blaze;
+  const tw = S.tower;
+  const topY = tr.topY, baseY = tr.baseY, twR = tr.R, Ht = tr.Ht;
+  const Lc = clamp(L, 0, 1);
+  const frontT = clamp(1 - 1.14 * L, 0, 1);
+  const frontY = topY + frontT * Ht;
+  const lit = clamp(L / 0.877, 0, 1);
+  const crown = clamp((L * 1.14 - 0.90) / 0.12, 0, 1);
+  const energy = clamp(Lc * 0.82 + bz * 0.38, 0, 1.2);
+  const flick = 0.92 + 0.08 * Math.sin(t * 6.3);
 
-  // warm glow behind the tree
-  if(L > 0.01){
-    g.save();
-    g.globalCompositeOperation = 'lighter';
-    const gy = tr.topY + tr.Ht * 0.55;
-    const rad = tr.R * 2.6;
-    const gr = g.createRadialGradient(cx, gy, 0, cx, gy, rad);
-    gr.addColorStop(0, 'rgba(255,186,90,' + (0.20*L + 0.15*bz).toFixed(3) + ')');
-    gr.addColorStop(0.45, 'rgba(255,150,60,' + (0.08*L).toFixed(3) + ')');
-    gr.addColorStop(1, 'rgba(255,140,50,0)');
-    g.fillStyle = gr;
-    g.beginPath(); g.arc(cx, gy, rad, 0, TAU); g.fill();
-    g.restore();
-  }
-  // floor glow at base
-  if(L > 0.02){
-    g.save();
-    g.globalCompositeOperation = 'lighter';
-    g.translate(cx, tr.baseY + tr.R*0.06);
-    g.scale(1, 0.24);
-    const gr = g.createRadialGradient(0, 0, 0, 0, 0, tr.R*2.0);
-    gr.addColorStop(0, 'rgba(255,206,130,' + (0.30*L + 0.18*bz).toFixed(3) + ')');
-    gr.addColorStop(0.5, 'rgba(255,160,70,' + (0.10*L).toFixed(3) + ')');
-    gr.addColorStop(1, 'rgba(255,150,60,0)');
-    g.fillStyle = gr;
-    g.beginPath(); g.arc(0, 0, tr.R*2.0, 0, TAU); g.fill();
-    g.restore();
-  }
-  // cone haze
-  if(bz > 0.02){
-    g.save();
-    g.globalCompositeOperation = 'lighter';
-    const gr = g.createLinearGradient(0, tr.topY, 0, tr.baseY);
-    gr.addColorStop(0, 'rgba(255,236,200,' + (0.06*bz).toFixed(3) + ')');
-    gr.addColorStop(0.6, 'rgba(255,214,150,' + (0.08*bz).toFixed(3) + ')');
-    gr.addColorStop(1, 'rgba(255,196,120,' + (0.11*bz).toFixed(3) + ')');
-    g.fillStyle = gr;
-    g.beginPath();
-    g.moveTo(cx, tr.topY - 2);
-    g.lineTo(cx + tr.R*1.03, tr.baseY + tr.R*0.05);
-    g.lineTo(cx - tr.R*1.03, tr.baseY + tr.R*0.05);
-    g.closePath();
-    g.fill();
-    g.restore();
-  }
-  // spiral wire
+  /* 1 — violet / pink atmosphere behind the tower */
   g.save();
-  g.strokeStyle = 'rgba(255,198,96,' + (0.15 + 0.16*L).toFixed(3) + ')';
-  g.lineWidth = Math.max(1, tr.R/150);
-  g.beginPath();
-  const sp = S.spiral;
-  for(let i=0;i<sp.length;i+=2){
-    if(i === 0) g.moveTo(sp[i].x, sp[i].y); else g.lineTo(sp[i].x, sp[i].y);
+  g.globalCompositeOperation = 'lighter';
+  const gy = topY + Ht * 0.52;
+  const auraR = twR * 2.6;
+  let gr = g.createRadialGradient(cx, gy, 0, cx, gy, auraR);
+  gr.addColorStop(0, 'rgba(206,120,255,' + (0.05 + 0.15 * energy).toFixed(3) + ')');
+  gr.addColorStop(0.42, 'rgba(255,112,196,' + (0.025 + 0.09 * energy).toFixed(3) + ')');
+  gr.addColorStop(0.76, 'rgba(108,86,246,' + (0.015 + 0.035 * energy).toFixed(3) + ')');
+  gr.addColorStop(1, 'rgba(70,50,200,0)');
+  g.fillStyle = gr;
+  g.beginPath(); g.arc(cx, gy, auraR, 0, TAU); g.fill();
+  if(energy > 0.03){
+    g.save();
+    g.translate(cx, baseY + twR * 0.05);
+    g.scale(1, 0.22);
+    gr = g.createRadialGradient(0, 0, 0, 0, 0, twR * 2.2);
+    gr.addColorStop(0, 'rgba(255,206,244,' + (0.24 * energy).toFixed(3) + ')');
+    gr.addColorStop(0.46, 'rgba(214,120,255,' + (0.11 * energy).toFixed(3) + ')');
+    gr.addColorStop(1, 'rgba(150,90,255,0)');
+    g.fillStyle = gr;
+    g.beginPath(); g.arc(0, 0, twR * 2.2, 0, TAU); g.fill();
+    g.restore();
   }
+  g.restore();
+
+  /* 2 — dark glass tower body */
+  g.save();
+  const bodyGrad = g.createLinearGradient(0, topY, 0, baseY);
+  bodyGrad.addColorStop(0, 'rgba(12,9,36,' + (0.44 + 0.14 * energy).toFixed(3) + ')');
+  bodyGrad.addColorStop(0.55, 'rgba(8,6,28,' + (0.48 + 0.10 * energy).toFixed(3) + ')');
+  bodyGrad.addColorStop(0.86, 'rgba(7,5,26,' + (0.34 + 0.12 * energy).toFixed(3) + ')');
+  bodyGrad.addColorStop(1, 'rgba(7,5,24,0.02)');
+  g.fillStyle = bodyGrad;
+  g.beginPath();
+  g.moveTo(cx, topY); g.lineTo(cx + twR, baseY); g.lineTo(cx - twR, baseY); g.closePath();
+  g.fill();
+  const sheen = g.createLinearGradient(cx - twR * 0.7, 0, cx + twR * 0.7, 0);
+  sheen.addColorStop(0, 'rgba(150,140,255,0)');
+  sheen.addColorStop(0.5, 'rgba(184,164,255,' + (0.035 + 0.05 * energy).toFixed(3) + ')');
+  sheen.addColorStop(1, 'rgba(150,140,255,0)');
+  g.fillStyle = sheen;
+  g.beginPath();
+  g.moveTo(cx, topY); g.lineTo(cx + twR * 0.42, baseY); g.lineTo(cx - twR * 0.42, baseY); g.closePath();
+  g.fill();
+  g.restore();
+
+  /* 3 — golden window lights: dim on the dark tower, lit as the front climbs */
+  if(tw){
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    for(const d of tw.dots){
+      const litK = clamp((L * 1.14 - (1 - d.t)) / 0.09, 0, 1);
+      const twk = 0.72 + 0.28 * Math.sin(t * (1.1 + d.k * 1.7) + d.ph);
+      const a = clamp((0.11 + 0.18 * d.k) * (1 - 0.4 * litK) + litK * (0.34 + 0.22 * bz) * twk, 0, 1);
+      g.globalAlpha = a * flick;
+      g.fillStyle = 'rgba(255,208,132,1)';
+      g.beginPath();
+      g.ellipse(d.x, d.y, d.w * (0.78 + 0.28 * litK), d.w * (0.46 + 0.18 * litK), 0, 0, TAU);
+      g.fill();
+    }
+    g.restore();
+  }
+
+  /* 4 — diamond lattice glimmering inside the lit part of the tower */
+  if(tw && L > 0.015 && lit > 0.002){
+    g.save();
+    g.beginPath();
+    const fHalf = twR * frontT;
+    g.moveTo(cx - fHalf, frontY);
+    g.lineTo(cx + fHalf, frontY);
+    g.lineTo(cx + twR, baseY);
+    g.lineTo(cx - twR, baseY);
+    g.closePath();
+    g.clip();
+    g.globalCompositeOperation = 'lighter';
+    const lk = clamp(0.22 + 0.78 * lit, 0, 1) * (0.86 + 0.14 * Math.sin(t * 2.4));
+    const lgrad = g.createLinearGradient(0, frontY, 0, baseY);
+    lgrad.addColorStop(0, 'rgba(240,224,255,' + (0.88 * lk).toFixed(3) + ')');
+    lgrad.addColorStop(0.45, 'rgba(190,162,255,' + (0.50 * lk).toFixed(3) + ')');
+    lgrad.addColorStop(1, 'rgba(150,140,255,' + (0.26 * lk + 0.10 * lk * bz).toFixed(3) + ')');
+    g.lineCap = 'round';
+    for(let pass = 0; pass < 2; pass++){
+      g.beginPath();
+      for(const ln of tw.lat){
+        const ya = topY + ln.a * Ht, yb = topY + ln.b * Ht;
+        const xa = cx + twR * ln.a * ln.dir, xb = cx - twR * ln.b * ln.dir;
+        g.moveTo(xa, ya); g.lineTo(xb, yb);
+      }
+      if(pass === 0){
+        g.strokeStyle = 'rgba(170,140,255,' + (0.10 * lk).toFixed(3) + ')';
+        g.lineWidth = Math.max(2.4, twR * 0.022);
+      } else {
+        g.strokeStyle = lgrad;
+        g.lineWidth = Math.max(0.8, twR * 0.0072);
+      }
+      g.stroke();
+    }
+    g.restore();
+  }
+
+  /* 5 — white straight laser outline tracing both tower edges from the base up to the front */
+  const eOn = clamp(0.14 + lit * 1.0, 0, 1);
+  const lx1 = twR * frontT, ly1 = frontY;
+  g.save();
+  g.lineCap = 'round';
+  g.globalCompositeOperation = 'lighter';
+  g.beginPath();
+  g.moveTo(cx - twR, baseY); g.lineTo(cx - lx1, ly1);
+  g.moveTo(cx + twR, baseY); g.lineTo(cx + lx1, ly1);
+  g.strokeStyle = 'rgba(150,110,255,' + (0.15 * eOn).toFixed(3) + ')';
+  g.lineWidth = Math.max(7, twR * 0.075);
+  g.stroke();
+  g.strokeStyle = 'rgba(214,190,255,' + (0.32 * eOn).toFixed(3) + ')';
+  g.lineWidth = Math.max(3.2, twR * 0.032);
+  g.stroke();
+  g.strokeStyle = 'rgba(255,253,255,' + (Math.min(1, 0.30 + 0.70 * lit) * flick).toFixed(3) + ')';
+  g.lineWidth = Math.max(1.3, twR * 0.0125);
   g.stroke();
   g.restore();
 
-  // bulbs
-  g.save();
-  g.globalCompositeOperation = 'lighter';
-  // dim pass
-  for(const b of S.bulbs){
-    const tw = 0.78 + 0.22 * Math.sin(t*2.1*(0.7 + b.ph*0.2) + b.ph);
-    const size = b.sz * 1.30 * (1 + 0.10*b.depth);
-    g.globalAlpha = clamp((0.28 + 0.03*L) * tw, 0, 1);
-    g.drawImage(GLOW.gold, b.x - size/2, b.y - size/2, size, size);
-  }
-  // lit pass
-  if(L > 0.005){
-    for(const b of S.bulbs){
-      const front = 1 + 0.10*b.depth;
-      const lit = clamp((L*1.14 - (1 - b.t) + (b.jit - 0.5)*0.02) / 0.085, 0, 1);
-      if(lit <= 0) continue;
-      const tw = 0.82 + 0.18 * Math.sin(t*2.6 + b.ph*1.7);
-      const s1 = b.sz * (1.15 + 0.30*lit + 0.15*bz) * front * tw;
-      g.globalAlpha = clamp(lit * (0.46 + 0.14*bz) * tw, 0, 1);
-      g.drawImage(GLOW.gold, b.x - s1*0.5, b.y - s1*0.5, s1, s1);
-      if(bz > 0.05){
-        const s2 = b.sz * (0.95 + 0.12*bz) * front;
-        g.globalAlpha = clamp(lit * bz * 0.26, 0, 1);
-        g.drawImage(GLOW.warmWhite, b.x - s2*0.5, b.y - s2*0.5, s2, s2);
-      }
-    }
-    // micro sparkles
-    for(const m of S.micros){
-      const lit = clamp((L*1.14 - (1 - m.t)) / 0.09, 0, 1);
-      if(lit <= 0) continue;
-      g.globalAlpha = clamp(lit * (0.22 + 0.26*bz) * (0.6 + 0.4*Math.sin(t*3 + m.ph)), 0, 1);
-      g.fillStyle = '#ffe6b0';
-      g.beginPath(); g.arc(m.x, m.y, m.r * (0.7 + 0.3*bz), 0, TAU); g.fill();
-    }
-  }
-  // lighting front band during countdown
-  if(state.stage === 'count' && L > 0.02 && L < 0.97){
-    const fy = tr.topY + (1 - L) * tr.Ht;
-    const fr = tr.R * Math.pow(1 - L, 0.92) + 4;
+  /* 5b — glowing ring sweep and bright tips where the laser is still climbing */
+  if(frontT > 0.003 && frontT < 0.999 && state.stage === 'count'){
+    const frx = Math.max(6, twR * frontT * 1.01);
+    const fry = Math.max(2.4, frx * 0.17);
     g.save();
-    g.translate(cx, fy);
-    g.scale(1, 0.35);
-    const gr = g.createRadialGradient(0, 0, 0, 0, 0, fr*1.8);
-    gr.addColorStop(0, 'rgba(255,240,200,0.34)');
-    gr.addColorStop(0.55, 'rgba(255,190,90,0.14)');
-    gr.addColorStop(1, 'rgba(255,170,60,0)');
-    g.fillStyle = gr;
-    g.beginPath(); g.arc(0, 0, fr*1.8, 0, TAU); g.fill();
+    g.globalCompositeOperation = 'lighter';
+    g.beginPath();
+    if(g.ellipse){ g.ellipse(cx, frontY, frx, fry, 0, 0, TAU); }
+    else { g.arc(cx, frontY, frx, 0, TAU); }
+    g.strokeStyle = 'rgba(255,150,225,0.22)';
+    g.lineWidth = 9;
+    g.stroke();
+    g.strokeStyle = 'rgba(255,238,252,0.85)';
+    g.lineWidth = 2.4;
+    g.stroke();
+    for(const sgn of [-1, 1]){
+      const sx = cx + sgn * frx;
+      const sz = 22 + 7 * Math.sin(t * 14 + sgn);
+      g.globalAlpha = 0.95;
+      g.drawImage(GLOW.white, sx - sz/2, frontY - sz/2, sz, sz);
+    }
     g.restore();
   }
-  g.restore();
+
+  /* 7 — pink · violet · white · gold fountain comets and falling embers */
+  if(tfFx.length){
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    g.lineCap = 'round';
+    for(const p of tfFx){
+      const k = clamp(p.life / p.max, 0, 1);
+      const a = Math.pow(k, 0.72);
+      g.globalAlpha = a;
+      g.strokeStyle = 'rgba(' + p.col + ',' + (0.82 * a).toFixed(3) + ')';
+      g.lineWidth = Math.max(1, p.size * 0.30 * (0.45 + 0.55 * k));
+      g.beginPath();
+      g.moveTo(p.x - p.vx * p.strk, p.y - p.vy * p.strk);
+      g.lineTo(p.x, p.y);
+      g.stroke();
+      const s = p.size * (0.75 + 0.55 * k);
+      g.globalAlpha = clamp(a * 0.92, 0, 1);
+      g.drawImage(GLOW[p.glow] || GLOW.white, p.x - s/2, p.y - s/2, s, s);
+    }
+    g.restore();
+  }
+
+  /* 8 — illuminated smoke glow drifting up around the tower */
+  if(tfSmoke.length){
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    for(const s of tfSmoke){
+      const k = clamp(s.life / s.max, 0, 1);
+      const env = Math.min(1, (1 - k) * 8) * Math.pow(k, 0.9);
+      g.globalAlpha = clamp(s.a * env, 0, 1);
+      g.drawImage(SMOKE[s.key] || SMOKE.violet, s.x - s.r, s.y - s.r, s.r * 2, s.r * 2);
+    }
+    g.restore();
+  }
+
+  /* 6 — apex neon crown: white · magenta · violet rings */
+  if(tw && crown > 0.01){
+    const ck = easeOutBack(clamp(crown, 0, 1));
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    const cgy = topY + Ht * 0.155;
+    const gs = twR * 1.6;
+    g.globalAlpha = clamp(0.26 * crown, 0, 1) * flick;
+    g.drawImage(GLOW.violet, cx - gs/2, cgy - gs/2, gs, gs);
+    g.globalAlpha = clamp(0.16 * crown, 0, 1);
+    const gs2 = twR * 0.95;
+    g.drawImage(GLOW.pink, cx - gs2/2, cgy - gs2/2, gs2, gs2);
+    for(const b of tw.bands){
+      const by = topY + b.u * Ht;
+      const rx = Math.max(4, b.rx * ck);
+      const ry = Math.max(1.6, rx * 0.21);
+      const pw = 0.80 + 0.20 * Math.sin(t * 5.2 + b.ph);
+      g.beginPath();
+      if(g.ellipse){ g.ellipse(cx, by, rx, ry, 0, 0, TAU); }
+      else { g.arc(cx, by, rx, 0, TAU); }
+      g.strokeStyle = 'rgba(' + b.c + ',' + (0.30 * crown * pw).toFixed(3) + ')';
+      g.lineWidth = 6.5;
+      g.stroke();
+      g.strokeStyle = 'rgba(' + b.c + ',' + (0.98 * crown * pw).toFixed(3) + ')';
+      g.lineWidth = 2.5;
+      g.stroke();
+    }
+    g.restore();
+  }
 
   // top star + halo (once the star has landed)
   if(state.stage !== 'intro' && state.stage !== 'fly'){
@@ -1359,7 +1650,6 @@ function drawTree(g, t, now){
     }
   }
 }
-
 let starPath = null;
 
 function drawFlyingStar(g, now, t){
@@ -1627,6 +1917,8 @@ function restartShow(){
   stopSunrise();
   sparks.length = 0;
   rings.length = 0;
+  tfFx.length = 0; tfSmoke.length = 0;
+  tfEmitAcc = 0; tfSmokeAcc = 0; tfBurstAt = 0;
   starPath = null;
   finaleStart = 0;
   countEl.classList.remove('show');
@@ -1842,6 +2134,8 @@ function updateState(now, dt){
   if(state.stage === 'finale' && Math.random() < dt * (REDUCED ? 1.5 : 5)){
     spawnSpark(Math.random()*W, H*(0.42 + Math.random()*0.5), (Math.random()-0.5)*14, -14 - Math.random()*22, 2.2 + Math.random()*1.4, 4 + Math.random()*5, Math.random() < 0.6 ? 'gold' : 'warmWhite', -4, 'dust');
   }
+
+  updateTreeShow(now, dt);
 
   // particles
   for(let i=sparks.length-1;i>=0;i--){
